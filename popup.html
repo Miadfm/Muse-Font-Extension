@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <style>
-  @font-face { font-family: 'IRANYekan-Muse'; src: url('fonts/IRANYekan.woff2') format('woff2'); }
+  @font-face { font-family: 'IRANYekan-Muse'; src: url('fonts/IRANYekan.woff2') format('woff2'); font-weight: 500; }
   body { font-family: 'IRANYekan-Muse', Tahoma, sans-serif; width: 260px; margin: 0; padding: 16px; background: #0f172a; color: #f1f5f9; }
   h1 { font-size: 17px; margin: 0 0 4px; }
   .sub { font-size: 12px; color: #94a3b8; margin-bottom: 16px; }
@@ -23,18 +23,18 @@
   <h1>🔤 Muse Font</h1>
   <div class="sub">فونت فارسی فقط برای muse.ai — Miadfm</div>
   <div class="row">
-    <span>فعال باشد</span>
-    <label class="switch"><input type="checkbox" id="enabled"><span class="slider"></span></label>
+    <span>فونت فارسی</span>
+    <label class="switch"><input type="checkbox" id="enabled" aria-label="فونت فارسی"><span class="slider"></span></label>
   </div>
   <div class="row">
     <span>راست‌چین (RTL)</span>
-    <label class="switch"><input type="checkbox" id="rtl"><span class="slider"></span></label>
+    <label class="switch"><input type="checkbox" id="rtl" aria-label="راست‌چین"><span class="slider"></span></label>
   </div>
   <div class="row">
     <span>اندازه متن</span>
     <span class="size-val"><span id="sizeVal">17</span>px</span>
   </div>
-  <input type="range" id="fontSize" min="14" max="22" step="1" value="17">
+  <input type="range" id="fontSize" min="14" max="22" step="1" value="17" dir="ltr" aria-label="اندازه متن">
   <div class="preview" id="preview">سلام میعاد! این یه متن نمونه‌ست 😎</div>
   <script src="popup.js"></script>
 </body>
