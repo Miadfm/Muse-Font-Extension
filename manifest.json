@@ -32,14 +32,14 @@
   "permissions": [
     "storage"
   ],
-  "version": "1.1",
+  "version": "1.1.1",
   "web_accessible_resources": [
     {
       "matches": [
         "https://muse.ai/*"
       ],
       "resources": [
-        "fonts/IRANYekan.woff2"
+        "fonts/Vazirmatn-Medium.woff2"
       ]
     }
   ]
