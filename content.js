@@ -5,32 +5,38 @@
   var STYLE_ID = "muse-font-miadfm-style";
   var MARK = "data-muse-font-rtl";
   var ORIG = "data-muse-font-dir-orig";
-  var fontUrl = chrome.runtime.getURL("fonts/IRANYekan.woff2");
+  var fontUrl = chrome.runtime.getURL("fonts/Vazirmatn-Medium.woff2");
   var current = { enabled: true, fontSize: 17, rtl: true };
+  var appliedOnce = false;
   var observer = null;
+  var styleObserver = null;
   var queue = [];
   var rafId = 0;
 
   // کانتینرهای پیام چت و متن‌های اصلی — گسترده ولی امن
   var RTL_SELECTORS = [
-    "main p", "main li", "main blockquote",
+    "main p", "main li", "main blockquote", "main td", "main th",
     "main h1", "main h2", "main h3", "main h4", "main h5", "main h6",
-    "article p", "article li",
-    '[class*="message"] p', '[class*="message"] li',
-    '[class*="Message"] p', '[class*="Message"] li',
-    "[data-message] p", "[data-message] li",
-    '[class*="markdown"] p', '[class*="markdown"] li',
-    '[class*="prose"] p', '[class*="prose"] li'
+    "article p", "article li", "article blockquote", "article td", "article th",
+    '[class*="message"] p', '[class*="message"] li', '[class*="message"] blockquote',
+    '[class*="message"] td', '[class*="message"] th',
+    '[class*="Message"] p', '[class*="Message"] li', '[class*="Message"] blockquote',
+    '[class*="Message"] td', '[class*="Message"] th',
+    "[data-message] p", "[data-message] li", "[data-message] blockquote",
+    "[data-message] td", "[data-message] th",
+    '[class*="markdown"] p', '[class*="markdown"] li', '[class*="markdown"] blockquote',
+    '[class*="markdown"] td', '[class*="markdown"] th',
+    '[class*="prose"] p', '[class*="prose"] li', '[class*="prose"] blockquote',
+    '[class*="prose"] td', '[class*="prose"] th'
   ].join(", ");
 
   var LTR_SELECTORS = [
     "code", "pre", "kbd", "samp", "pre *",
-    '[class*="code"]', '[class*="Code"]',
     'input[type="url"]', 'input[type="email"]', 'input[type="password"]'
   ].join(", ");
 
   // ورودی‌های متنی: جهت را خود مرورگر از روی اولین حرف قوی تشخیص می‌دهد
-  var AUTO_SELECTORS = 'textarea, input[type="text"], input[type="search"], [contenteditable="true"]';
+  var AUTO_SELECTORS = 'textarea, input[type="text"], input[type="search"], [contenteditable]:not([contenteditable="false"])';
 
   var ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g;
   var LATIN_RE = /[A-Za-z]/g;
@@ -112,7 +118,7 @@
     if (settings.enabled) {
       parts.push(
         "@font-face {",
-        "  font-family: 'IRANYekan-Muse';",
+        "  font-family: 'Vazirmatn-Muse';",
         "  src: url('" + fontUrl + "') format('woff2');",
         // فایل فونت فقط وزن Medium (500) است؛ اعلام همین وزن باعث می‌شود
         // مرورگر برای متن بولد، بولد مصنوعی بسازد تا تیتر و strong دیده شوند.
@@ -121,7 +127,7 @@
         "}",
         "html { font-size: " + clampSize(settings.fontSize) + "px !important; }",
         "body, body *:not(code):not(pre):not(kbd):not(samp) {",
-        "  font-family: 'IRANYekan-Muse', 'IRANYekan', Tahoma, sans-serif !important;",
+        "  font-family: 'IRANYekan', 'Vazirmatn-Muse', Tahoma, sans-serif !important;",
         "}",
         "body { line-height: 1.9 !important; }",
         "p, li, blockquote { line-height: 1.9; }",
@@ -141,7 +147,7 @@
         "  text-align: right !important;",
         "  unicode-bidi: plaintext;",
         "}",
-        'main ul[' + MARK + '="rtl"], main ol[' + MARK + '="rtl"] { padding-right: 1.5em; padding-left: 0; }',
+        'ul[' + MARK + '="rtl"], ol[' + MARK + '="rtl"] { padding-right: 1.5em; padding-left: 0; }',
         // کد، لینک و ورودی‌های فنی همیشه چپ‌به‌راست می‌مانند
         LTR_SELECTORS + " {",
         "  direction: ltr !important;",
@@ -212,7 +218,8 @@
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
   }
 
-  function apply(settings) {
+  function apply(settings, forceRtlScan) {
+    var wasRtl = current.rtl;
     current = {
       enabled: settings.enabled !== false,
       fontSize: clampSize(settings.fontSize),
@@ -231,24 +238,63 @@
       (document.head || document.documentElement).appendChild(style);
     }
     if (current.rtl) {
-      applyRtlAttrs();
+      // تغییر اندازه یا کلید فونت نیازی به اسکن دوباره همه پیام‌ها ندارد؛
+      // فقط وقتی راست‌چین تازه روشن شده یا اسکن کامل خواسته شده انجام می‌شود.
+      if (forceRtlScan || !appliedOnce || !wasRtl) applyRtlAttrs();
       watchDom();
-    } else {
+    } else if (!appliedOnce || wasRtl) {
       stopWatch();
       removeRtlAttrs();
     }
+    appliedOnce = true;
+    watchStyle();
   }
 
-  function loadAndApply() {
-    chrome.storage.sync.get({ enabled: true, fontSize: 17, rtl: true }, apply);
+  // اگر خود سایت تگ استایل را حذف کند، دوباره برگردانده می‌شود.
+  function watchStyle() {
+    if (styleObserver || !document.documentElement) return;
+    styleObserver = new MutationObserver(function () {
+      var css = buildCss(current);
+      if (css && !document.getElementById(STYLE_ID)) apply(current, false);
+    });
+    styleObserver.observe(document.head || document.documentElement, { childList: true });
   }
 
-  loadAndApply();
-  document.addEventListener("DOMContentLoaded", loadAndApply);
+  var DEFAULTS = { enabled: true, fontSize: 17, rtl: true };
+
+  // تنظیمات فقط روی همین دستگاه ذخیره می‌شوند. نسخه‌های قبلی از فضای
+  // همگام‌ساز استفاده می‌کردند؛ تنظیمات قدیمی یک بار منتقل و از آن فضا
+  // حذف می‌شوند تا دیگر با حساب گوگل همگام نشوند.
+  function loadAndApply(forceRtlScan) {
+    chrome.storage.local.get({ enabled: null, fontSize: null, rtl: null }, function (local) {
+      if (chrome.runtime.lastError || !local) { apply(DEFAULTS, forceRtlScan); return; }
+      if (local.enabled !== null || local.fontSize !== null || local.rtl !== null) {
+        apply({
+          enabled: local.enabled === null ? DEFAULTS.enabled : local.enabled,
+          fontSize: local.fontSize === null ? DEFAULTS.fontSize : local.fontSize,
+          rtl: local.rtl === null ? DEFAULTS.rtl : local.rtl
+        }, forceRtlScan);
+        return;
+      }
+      chrome.storage.sync.get(DEFAULTS, function (synced) {
+        var settings = synced && !chrome.runtime.lastError ? synced : DEFAULTS;
+        chrome.storage.local.set(settings, function () { void chrome.runtime.lastError; });
+        chrome.storage.sync.remove(["enabled", "fontSize", "rtl"], function () {
+          void chrome.runtime.lastError;
+        });
+        apply(settings, forceRtlScan);
+      });
+    });
+  }
+
+  loadAndApply(false);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { loadAndApply(true); });
+  }
 
   chrome.storage.onChanged.addListener(function (changes, area) {
-    if (area === "sync" && (changes.enabled || changes.fontSize || changes.rtl)) {
-      loadAndApply();
+    if (area === "local" && (changes.enabled || changes.fontSize || changes.rtl)) {
+      loadAndApply(false);
     }
   });
 })();
